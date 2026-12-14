@@ -473,9 +473,12 @@ public class Main {
 
     private static void deriveEcdh(String curve, PrivateKey hsmPrivKey, PublicKey hsmPubKey, Provider provider) {
         KeyPair ecExtKeypair = null;
+        // These curves are not (or, depending on the JDK version, no longer) supported by the SunEC
+        // provider, so BouncyCastle is used for the software side of the key agreement, too
+        boolean useBouncyCastle = curve.equals("secp224r1") || curve.equals("brainpoolP256r1") || curve.equals("brainpoolP384r1") || curve.equals("brainpoolP512r1");
         try {
             KeyPairGenerator generator;
-            if(curve.equals("secp224r1") || curve.equals("brainpoolP256r1") || curve.equals("brainpoolP384r1") || curve.equals("brainpoolP512r1")) {
+            if(useBouncyCastle) {
                 Security.addProvider(new BouncyCastleProvider());
                 generator = KeyPairGenerator.getInstance("EC", "BC");
             } else {
@@ -490,11 +493,12 @@ public class Main {
 
         byte[] extEcdh = null;
         try {
-            KeyAgreement keyAgreement = KeyAgreement.getInstance("ECDH");
+            KeyAgreement keyAgreement = useBouncyCastle ? KeyAgreement.getInstance("ECDH", "BC")
+                                                        : KeyAgreement.getInstance("ECDH");
             keyAgreement.init(ecExtKeypair.getPrivate());
             keyAgreement.doPhase(hsmPubKey, true);
             extEcdh = keyAgreement.generateSecret();
-        } catch (NoSuchAlgorithmException | InvalidKeyException e) {
+        } catch (NoSuchAlgorithmException | NoSuchProviderException | InvalidKeyException e) {
             e.printStackTrace();
             System.exit(20);
         }
