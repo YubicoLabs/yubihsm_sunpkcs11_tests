@@ -20,7 +20,9 @@ test {
 }
 
 apply plugin: 'application'
-mainClassName = 'Main'
+application {
+    mainClass = 'Main'
+}
 apply plugin: 'java'
 
 ext.javaMainClass = "Main"
@@ -33,6 +35,6 @@ task runMain(type: JavaExec) {
     group = "Execution"
     description = "Run the main class with JavaExecTask"
     classpath = sourceSets.main.runtimeClasspath
-    main = javaMainClass
+    mainClass = javaMainClass
     args cmdargs.split()
 }

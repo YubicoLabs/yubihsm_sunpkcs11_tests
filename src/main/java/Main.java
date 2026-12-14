@@ -45,6 +45,39 @@ public class Main {
                                                "MvBJNrMLPK3bz4QvT5dYW/cXcjJbnIDqQKqSVV6feYk3iyS07HkaPGP3rxGpdQ==";
 
 
+    // "1.8" on Java 8 and older, "9", "11", "17", ... on newer versions
+    private static boolean isJava8OrOlder() {
+        return System.getProperty("java.specification.version").startsWith("1.");
+    }
+
+    // The way a SunPKCS11 provider is configured depends on the Java version. Both ways are done
+    // through reflection, so that this class compiles (with --release 8) and runs on all versions.
+    private static Provider createSunPkcs11Provider(String pkcs11Config) {
+        try {
+            if (isJava8OrOlder()) {
+                // Java <= 8: sun.security.pkcs11.SunPKCS11(InputStream) creates a configured provider
+                Class<?> sunPkcs11 = Class.forName("sun.security.pkcs11.SunPKCS11");
+                Provider provider = (Provider) sunPkcs11.getConstructor(InputStream.class)
+                        .newInstance(new ByteArrayInputStream(pkcs11Config.getBytes(StandardCharsets.UTF_8)));
+                Security.addProvider(provider);
+                return provider;
+            }
+
+            // Java > 8: the installed, unconfigured, SunPKCS11 provider is configured with a file
+            // using Provider.configure(String), which was introduced in Java 9
+            try (FileWriter myWriter = new FileWriter(SUNPKCS11_CONFIG_FILE)) {
+                myWriter.write(pkcs11Config);
+            }
+            Provider provider = Security.getProvider("SunPKCS11");
+            return (Provider) Provider.class.getMethod("configure", String.class).invoke(provider, SUNPKCS11_CONFIG_FILE);
+        } catch (Exception e) {
+            System.err.println("Failed to create the SunPKCS11 provider");
+            e.printStackTrace();
+            System.exit(-1);
+            return null;
+        }
+    }
+
     public static void main(String[] args) {
 
         System.out.println("Java version: " + System.getProperty("java.version"));
@@ -63,22 +96,7 @@ public class Main {
                         "  CKA_DERIVE = true\n" +
                         "}";
 
-        // Java <= 8
-        /*java.io.ByteArrayInputStream pkcs11ConfigStream = new java.io.ByteArrayInputStream(pkcs11Config.getBytes());
-        Provider provider = new sun.security.pkcs11.SunPKCS11(pkcs11ConfigStream);
-        Security.addProvider(provider);*/
-
-        // Java > 8
-        try {
-            FileWriter myWriter = new FileWriter(SUNPKCS11_CONFIG_FILE);
-            myWriter.write(pkcs11Config);
-            myWriter.close();
-        } catch (IOException e) {
-            e.printStackTrace();
-            System.exit(-1);
-        }
-        Provider provider = Security.getProvider("SunPKCS11");
-        provider = provider.configure(SUNPKCS11_CONFIG_FILE);
+        Provider provider = createSunPkcs11Provider(pkcs11Config);
 
 
         char[] pass = PIN.toCharArray();
